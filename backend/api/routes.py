@@ -6,7 +6,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 
-from models.schemas import TaskConfig, TaskState, TaskStatus, WSMessage
+from models.schemas import TaskConfig, TaskState, TaskStatus, WSMessage, PlatformType
 from platforms import get_platform
 from platforms.base import BasePlatform
 from core.browser import browser_manager
@@ -20,10 +20,11 @@ tasks: dict[str, TaskConfig] = {}
 task_states: dict[str, TaskState] = {}
 running_platforms: dict[str, BasePlatform] = {}
 running_tasks: dict[str, asyncio.Task] = {}
+task_preopened: set[str] = set()  # task_id opened via 開啟網站 for manual OAuth login
 scheduler_task: asyncio.Task | None = None
 
 
-async def _run_task(task_id: str) -> None:
+async def _run_task(task_id: str, skip_login: bool = False) -> None:
     """Internal: execute a task (used by start_task and scheduler)."""
     if task_id not in tasks:
         return
@@ -62,7 +63,7 @@ async def _run_task(task_id: str) -> None:
 
     async def run_task():
         try:
-            await platform.run(config)
+            await platform.run(config, skip_login=skip_login)
         except asyncio.CancelledError:
             logger.info("Task %s was cancelled", task_id)
         except Exception as e:
@@ -142,6 +143,33 @@ async def create_task(config: TaskConfig):
     return {"task_id": config.id, "status": "created"}
 
 
+@router.post("/api/tasks/{task_id}/open-site")
+async def open_site(task_id: str):
+    """Open browser to platform login page for manual OAuth login."""
+    if task_id not in tasks:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if task_id in running_tasks and not running_tasks[task_id].done():
+        raise HTTPException(status_code=400, detail="Task already running")
+
+    config = tasks[task_id]
+    platform = get_platform(config.platform)
+
+    page = await browser_manager.new_page(task_id)
+    # Ticket Plus: use event_url when available (會員登入 visible there)
+    if config.platform == PlatformType.TICKETPLUS and config.event_url:
+        login_url = config.event_url
+    else:
+        login_url = getattr(platform, "LOGIN_URL", None) or getattr(
+            platform, "HOME_URL", getattr(platform, "BASE_URL", "")
+        )
+    if not login_url:
+        login_url = config.event_url or "https://"
+    await page.goto(login_url, wait_until="domcontentloaded")
+    task_preopened.add(task_id)
+
+    return {"task_id": task_id, "status": "opened", "url": login_url}
+
+
 @router.post("/api/tasks/{task_id}/start")
 async def start_task(task_id: str):
     if task_id not in tasks:
@@ -149,7 +177,10 @@ async def start_task(task_id: str):
     if task_id in running_tasks and not running_tasks[task_id].done():
         raise HTTPException(status_code=400, detail="Task already running")
 
-    await _run_task(task_id)
+    skip_login = task_id in task_preopened
+    if skip_login:
+        task_preopened.discard(task_id)
+    await _run_task(task_id, skip_login=skip_login)
     return {"task_id": task_id, "status": "started"}
 
 
@@ -171,6 +202,7 @@ async def delete_task(task_id: str):
     task_states.pop(task_id, None)
     running_platforms.pop(task_id, None)
     running_tasks.pop(task_id, None)
+    task_preopened.discard(task_id)
 
     await browser_manager.close_page(task_id)
 

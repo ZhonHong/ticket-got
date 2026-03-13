@@ -46,10 +46,18 @@ export default function TaskForm({ onSubmit }: Props) {
     }));
   };
 
+  const isOAuthPlatform = config.platform === 'kktix' || config.platform === 'tixcraft';
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!config.event_url || !config.account.username || !config.account.password) return;
-    onSubmit(config);
+    if (!config.event_url) return;
+    if (!isOAuthPlatform && (!config.account.username || !config.account.password)) return;
+    onSubmit({
+      ...config,
+      account: isOAuthPlatform
+        ? { ...config.account, username: '', password: '' }
+        : config.account,
+    });
     setConfig(DEFAULT_CONFIG);
   };
 
@@ -114,31 +122,42 @@ export default function TaskForm({ onSubmit }: Props) {
         </div>
       </div>
 
-      {/* Account */}
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1.5">帳號</label>
-          <input
-            type="text"
-            value={config.account.username}
-            onChange={(e) => updateAccount('username', e.target.value)}
-            placeholder={ACCOUNT_PLACEHOLDERS[config.platform]}
-            className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all"
-            required
-          />
+      {/* OAuth hint for KKTIX / Tixcraft */}
+      {isOAuthPlatform && (
+        <div className="px-4 py-3 rounded-lg bg-amber-50 text-amber-800 text-sm">
+          <strong>此平台使用 Google/Facebook 登入</strong>
+          <br />
+          建立任務後，請先點任務卡片的「<strong>開啟網站</strong>」（會開啟搶票程式專用瀏覽器），在該瀏覽器完成登入，再點「開始搶票」。
         </div>
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1.5">密碼</label>
-          <input
-            type="password"
-            value={config.account.password}
-            onChange={(e) => updateAccount('password', e.target.value)}
-            placeholder="密碼"
-            className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all"
-            required
-          />
+      )}
+
+      {/* Account (隱藏於 OAuth 平台) */}
+      {!isOAuthPlatform && (
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">帳號</label>
+            <input
+              type="text"
+              value={config.account.username}
+              onChange={(e) => updateAccount('username', e.target.value)}
+              placeholder={ACCOUNT_PLACEHOLDERS[config.platform]}
+              className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">密碼</label>
+            <input
+              type="password"
+              value={config.account.password}
+              onChange={(e) => updateAccount('password', e.target.value)}
+              placeholder="密碼"
+              className="w-full px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all"
+              required
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Advanced Settings Toggle */}
       <button

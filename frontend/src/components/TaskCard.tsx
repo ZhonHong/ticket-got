@@ -1,11 +1,14 @@
 import type { TaskItem } from '../types';
 import { PLATFORM_LABELS, STATUS_LABELS } from '../types';
 
+const OAUTH_PLATFORMS = ['kktix', 'tixcraft'];
+
 interface Props {
   task: TaskItem;
   onStart: (id: string) => void;
   onStop: (id: string) => void;
   onDelete: (id: string) => void;
+  onOpenSite?: (id: string) => void;
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -26,7 +29,7 @@ const STATUS_DOT: Record<string, string> = {
   stopped: 'bg-gray-400',
 };
 
-export default function TaskCard({ task, onStart, onStop, onDelete }: Props) {
+export default function TaskCard({ task, onStart, onStop, onDelete, onOpenSite }: Props) {
   const { config, state } = task;
   const id = config.id!;
   const isRunning = state.status === 'running' || state.status === 'waiting';
@@ -94,12 +97,21 @@ export default function TaskCard({ task, onStart, onStop, onDelete }: Props) {
       )}
 
       {/* Actions */}
-      <div className="flex gap-2 pt-1">
+      <div className="flex flex-wrap gap-2 pt-1">
         {!isRunning ? (
           <>
+            {onOpenSite && OAUTH_PLATFORMS.includes(config.platform) && (
+              <button
+                onClick={() => onOpenSite(id)}
+                className="py-2 px-4 bg-gray-100 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-200 transition-all"
+                title="開啟登入頁，完成 Google/Facebook 登入後再點開始"
+              >
+                開啟網站
+              </button>
+            )}
             <button
               onClick={() => onStart(id)}
-              className="flex-1 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition-all"
+              className="flex-1 min-w-0 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition-all"
             >
               {config.scheduled_at ? '開始（登入後等待排程）' : '開始搶票'}
             </button>

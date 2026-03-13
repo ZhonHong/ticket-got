@@ -75,6 +75,14 @@ export default function Dashboard() {
     }
   };
 
+  const handleOpenSite = async (id: string) => {
+    try {
+      await api.openSite(id);
+    } catch (err) {
+      console.error('Open site error:', err);
+    }
+  };
+
   const handleStop = async (id: string) => {
     try {
       await api.stopTask(id);
@@ -151,6 +159,7 @@ export default function Dashboard() {
                       onStart={handleStart}
                       onStop={handleStop}
                       onDelete={handleDelete}
+                      onOpenSite={handleOpenSite}
                     />
                   ))}
                 </div>

@@ -25,6 +25,12 @@ export const api = {
       body: JSON.stringify(config),
     }),
 
+  openSite: (taskId: string) =>
+    request<{ task_id: string; status: string; url?: string }>(
+      `/tasks/${taskId}/open-site`,
+      { method: 'POST' }
+    ),
+
   startTask: (taskId: string) =>
     request<{ task_id: string; status: string }>(`/tasks/${taskId}/start`, {
       method: 'POST',

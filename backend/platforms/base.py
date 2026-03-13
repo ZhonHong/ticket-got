@@ -121,7 +121,7 @@ class BasePlatform(ABC):
         - 'error': unexpected error
         """
 
-    async def run(self, task: TaskConfig) -> bool:
+    async def run(self, task: TaskConfig, skip_login: bool = False) -> bool:
         """Main entry point: execute the full ticket-grabbing flow."""
         self.task = task
         await self._emit_status(TaskStatus.RUNNING, "Starting...")
@@ -130,24 +130,33 @@ class BasePlatform(ABC):
         self.page = await browser_manager.new_page(task.id)
 
         try:
-            # Step 1: Login (or navigate first for platforms that need event page for login)
-            # When scheduled: stay on login page, wait, then navigate (don't go to event before login)
+            if not skip_login:
+                # Step 1: Login (or navigate first for platforms that need event page for login)
+                # When scheduled: stay on login page, wait, then navigate (don't go to event before login)
+                navigate_before_login = (
+                    getattr(self, "NAVIGATE_BEFORE_LOGIN", False)
+                    and not task.scheduled_at
+                )
+                if navigate_before_login and task.event_url:
+                    await self._emit_log("info", "Navigating to event page first (for login)...")
+                    await self.navigate_to_event(self.page, task.event_url)
+
+                await self._emit_log("info", "Logging in...")
+                login_ok = await self.login(
+                    self.page, task.account.username, task.account.password,
+                )
+                if not login_ok:
+                    await self._emit_status(TaskStatus.FAILED, "Login failed")
+                    return False
+                await self._emit_log("info", "Login successful")
+            else:
+                await self._emit_log("info", "Skipping login (user logged in via 開啟網站)")
+
             navigate_before_login = (
-                getattr(self, "NAVIGATE_BEFORE_LOGIN", False)
+                not skip_login
+                and getattr(self, "NAVIGATE_BEFORE_LOGIN", False)
                 and not task.scheduled_at
             )
-            if navigate_before_login and task.event_url:
-                await self._emit_log("info", "Navigating to event page first (for login)...")
-                await self.navigate_to_event(self.page, task.event_url)
-
-            await self._emit_log("info", "Logging in...")
-            login_ok = await self.login(
-                self.page, task.account.username, task.account.password,
-            )
-            if not login_ok:
-                await self._emit_status(TaskStatus.FAILED, "Login failed")
-                return False
-            await self._emit_log("info", "Login successful")
 
             # Step 2: Wait for scheduled time (if set)
             if task.scheduled_at:

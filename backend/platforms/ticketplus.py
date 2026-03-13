@@ -155,6 +155,22 @@ class TicketPlusPlatform(BasePlatform):
                     return False
 
             await self._emit_log("info", "Login form submitted, waiting for response...")
+            await asyncio.sleep(2)
+
+            # 帳密送出後可能出現授權按鈕，需點擊才算登入成功
+            auth_btn = page.locator(
+                'button:has-text("授權"), button:has-text("允許"), '
+                'button:has-text("同意"), a:has-text("授權"), '
+                'a:has-text("允許"), [role="button"]:has-text("授權")'
+            )
+            if await auth_btn.count() > 0:
+                try:
+                    await auth_btn.first.wait_for(state="visible", timeout=5000)
+                    await auth_btn.first.click()
+                    await self._emit_log("info", "Clicked 授權 button")
+                    await asyncio.sleep(2)
+                except Exception:
+                    pass
 
             # Wait for modal to close or page to update
             try:

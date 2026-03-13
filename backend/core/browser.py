@@ -109,6 +109,8 @@ class BrowserManager:
         logger.info("Browser stopped")
 
     async def new_page(self, task_id: str) -> Page:
+        if task_id in self._pages:
+            return self._pages[task_id]
         viewport = random.choice(COMMON_VIEWPORTS)
         user_agent = random.choice(USER_AGENTS)
 
